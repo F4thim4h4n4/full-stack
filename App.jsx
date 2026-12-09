@@ -1,51 +1,61 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+
+import getAllCountries from "./services/countries";
+import CountryFilter from "./components/CountryFilter";
+import Content from "./components/Content";
 
 const App = () => {
-  const anecdotes = [
-    "If it hurts, do it more often.",
-    "Adding manpower to a late software project makes it later!",
-    "The first 90 percent of the code accounts for the first 90 percent of the development time...The remaining 10 percent of the code accounts for the other 90 percent of the development time.",
-    "Any fool can write code that a computer can understand. Good programmers write code that humans can understand.",
-    "Premature optimization is the root of all evil.",
-    "Debugging is twice as hard as writing the code in the first place. Therefore, if you write the code as cleverly as possible, you are, by definition, not smart enough to debug it.",
-    "Programming without an extremely heavy use of console.log is same as if a doctor would refuse to use x-rays or blood tests when dianosing patients.",
-    "The only way to go fast, is to go well.",
-  ];
+  const [filter, setFilter] = useState("");
+  const [allCountries, setAllCountries] = useState([]);
+  const [filteredCountries, setFilteredCountries] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const [selected, setSelected] = useState(0);
-  const [votes, setVotes] = useState(new Array(anecdotes.length).fill(0));
+  useEffect(() => {
+    getAllCountries()
+      .then((allCountries) => {
+        setAllCountries(allCountries);
+        setIsLoading(false);
+      })
+      .catch(() => {
+        setIsLoading(false);
+      });
+  }, []);
 
-  const getNextAnecdote = () => {
-    while (true) {
-      const randomNumber = Math.floor(Math.random() * anecdotes.length);
-      if (randomNumber !== selected) {
-        setSelected(randomNumber);
-        break;
-      }
-    }
+  const handleFilterChange = (event) => {
+    const newFilter = event.target.value;
+    const countries =
+      newFilter.trim().length === 0
+        ? allCountries
+        : allCountries.filter((country) =>
+            country.name.common
+              .toLowerCase()
+              .includes(newFilter.trim().toLowerCase())
+          );
+    setFilter(newFilter);
+    setFilteredCountries(countries);
   };
 
-  const voteAnecdote = () => {
-    const copyOfVotes = [...votes];
-    copyOfVotes[selected] += 1;
-    setVotes(copyOfVotes);
-  };
-
-  const getMostVotes = () => {
-    return votes.indexOf(Math.max(...votes));
+  const selectCountry = (country) => {
+    setFilteredCountries([country]);
   };
 
   return (
-    <>
-      <h1>Anecdote of the day</h1>
-      <div>{anecdotes[selected]}</div>
-      <div>has {votes[selected]} votes</div>
-      <button onClick={voteAnecdote}>vote</button>
-      <button onClick={getNextAnecdote}>next anecdote</button>
-      <h1>Anecdote with most votes</h1>
-      <div>{anecdotes[getMostVotes()]}</div>
-      <div>has {votes[getMostVotes()]} votes</div>
-    </>
+    <div>
+      {isLoading ? <p>Loading countries...</p> : null}
+      {!isLoading && allCountries.length === 0 ? (
+        <p>Failed to load countries.</p>
+      ) : null}
+      {!isLoading && allCountries.length > 0 ? (
+        <>
+          <CountryFilter filter={filter} handleFilterChange={handleFilterChange} />
+          <Content
+            countries={filteredCountries}
+            filter={filter}
+            selectCountry={selectCountry}
+            />
+        </>
+      ) : null}
+    </div>
   );
 };
 
