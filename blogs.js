@@ -1,72 +1,54 @@
-const blogsRouter = require('express').Router()
-const Blog = require('../models/blog')
-const { userExtractor } = require('../utils/middleware')
+const baseUrl = '/api/blogs'
 
-blogsRouter.get('/', async (request, response) => {
-  const blogs = await Blog
-    .find({})
-    .populate('user', { username: 1, name: 1 })
-  response.json(blogs)
-})
+let token = null
 
-blogsRouter.post('/', userExtractor, async (request, response) => {
-  const { user } = request
+const setToken = newToken => {
+  token = `Bearer ${newToken}`
+}
 
-  if (!user) {
-    return response.status(401).json({ error: 'token invalid' })
+const getAll = async () => {
+  const response = await fetch(baseUrl)
+  return response.json()
+}
+
+const create = async newBlog => {
+  const config = {
+    headers: { Authorization: token }
   }
-
-  const { title, author, url, likes } = request.body
-
-  if (!title || !url) {
-    return response.status(400).json({ error: 'title or url is missing' })
-  }
-
-  const blog = new Blog({
-    title,
-    author,
-    url,
-    likes: likes ?? 0,
-    user: user
+  const response = await fetch(baseUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...config.headers
+    },
+    body: JSON.stringify(newBlog)
   })
+  return response.json()
+}
 
-  const savedBlog = await blog.save()
+const update = async updatedBlog => {
+  const response = await fetch(`${baseUrl}/${updatedBlog.id}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(updatedBlog)
+  })
+  return response.json()
+}
 
-  user.blogs = user.blogs.concat(savedBlog._id)
-  await user.save({ validateModifiedOnly: true })
-
-  response.status(201).json(savedBlog)
-})
-
-blogsRouter.put('/:id', async (request, response) => {
-  const { title, author, url, likes } = request.body
-
-  const updatedBlog = await Blog.findByIdAndUpdate(
-    request.params.id,
-    { title, author, url, likes },
-    { new: true }
-  ).populate('user', { username: 1, name: 1 })
-
-  response.json(updatedBlog)
-})
-
-blogsRouter.delete('/:id', userExtractor, async (request, response) => {
-  const { user } = request
-
-  if (!user) {
-    return response.status(401).json({ error: 'token invalid' })
+const remove = async id => {
+  const config = {
+    headers: { Authorization: token }
   }
+  return await fetch(`${baseUrl}/${id}`, {
+    method: 'DELETE',
+    headers: {
+      ...config.headers
+    }
+  })
+}
 
-  const blog = await Blog.findById(request.params.id)
+const blogService = { setToken, getAll, create, update, remove }
 
-  if ( blog?.user.toString() === user._id.toString() ){
-    await Blog.findByIdAndRemove(request.params.id)
-    response.status(204).end()
-  }
-  else{
-    response.status(401).json({ error: 'unauthorized access' })
-  }
-
-})
-
-module.exports = blogsRouter
+export default blogService
