@@ -1,136 +1,65 @@
-import { useState, useEffect, useRef } from 'react'
-import BlogList from './components/BlogList'
-import BlogForm from './components/BlogForm'
-import Notification from './components/Notification'
-import LoginForm from './components/LoginForm'
-import Togglable from './components/Togglable'
-import blogService from './services/blogs'
-import loginService from './services/login'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import AnecdoteForm from "./components/AnecdoteForm";
+import Notifications from "./components/Notifications";
+import anecdoteService from "./services/anecdotes";
+import { useNotificationHandler } from './hooks/useNotificationHandler'
 
 const App = () => {
-  const [blogs, setBlogs] = useState([])
-  const [notification, setNotification] = useState(null)
-  const [user, setUser] = useState(() => {
-    const loggedUserJSON = window.localStorage.getItem('loggedBlogAppUser')
-    if (loggedUserJSON) {
-      const user = JSON.parse(loggedUserJSON)
-      blogService.setToken(user.token)
-      return user
+  const queryClient = useQueryClient()
+  const notificationHandler = useNotificationHandler()
+
+  const updateAnecdoteMutation = useMutation({
+    mutationFn: anecdoteService.updateAnecdote,
+    onSuccess: (updatedAnecdote) => {
+      const anecdotes = queryClient.getQueryData(['anecdotes'])
+      queryClient.setQueryData(
+        ['anecdotes'],
+        anecdotes.map((anecdote) =>
+          anecdote.id === updatedAnecdote.id ? updatedAnecdote : anecdote
+        )
+      )
+      const id = Math.floor(Math.random() * 1000000)
+      notificationHandler({ content: `you voted '${updatedAnecdote.content}'`, id })
     }
-    return null
   })
 
-  const blogFormRef = useRef()
+  const handleVote = (anecdote) => {
+    updateAnecdoteMutation.mutate({ ...anecdote, votes: anecdote.votes + 1 });
+  };
 
-  const sortBlogs = (blogs) => {
-    return blogs.sort((a, b) => b.likes - a.likes)
+  const { isLoading, isError, data } = useQuery({
+    queryKey: ["anecdotes"],
+    queryFn: anecdoteService.getAnecdotes,
+    retry: 1,
+    refetchOnWindowFocus: false,
+  });
+
+  if (isLoading) {
+    return <div>loading data...</div>;
   }
 
-  useEffect(() => {
-    blogService.getAll().then((blogs) => setBlogs(sortBlogs(blogs)))
-  }, [])
-
-  const loginUser = async (loginCredentials) => {
-    try {
-      const user = await loginService.login(loginCredentials)
-      window.localStorage.setItem('loggedBlogAppUser', JSON.stringify(user))
-      blogService.setToken(user.token)
-      setUser(user)
-    } catch (error) {
-      handleError(error)
-    }
-  }
-
-  const logOutUser = () => {
-    window.localStorage.removeItem('loggedBlogAppUser')
-    setUser(null)
-    blogService.setToken(null)
-  }
-
-  const addBlog = async (newBlog) => {
-    try {
-      const addedBlog = await blogService.create(newBlog)
-      setBlogs(blogs.concat(addedBlog))
-      handleNotification(
-        `a new blog ${addedBlog.title} by ${addedBlog.author} added`,
-        'success'
-      )
-      blogFormRef.current.toggleVisibility()
-      return true
-    } catch (error) {
-      handleError(error)
-      return false
-    }
-  }
-
-  const updateLikes = async (blog) => {
-    const { id, title, author, url, likes } = blog
-    try {
-      const updatedBlog = await blogService.update({
-        id,
-        title,
-        author,
-        url,
-        likes: likes + 1,
-      })
-      setBlogs(
-        sortBlogs(blogs.map((blog) => (blog.id === updatedBlog.id ? updatedBlog : blog)))
-      )
-    } catch (error) {
-      handleError(error)
-    }
-  }
-
-  const deleteBlog = async ({ id, title, author }) => {
-    try {
-      await blogService.remove(id)
-      setBlogs(blogs.filter((blog) => blog.id !== id))
-      handleNotification(`blog ${title} by ${author} was deleted`, 'success')
-    } catch (error) {
-      handleError(error)
-    }
-  }
-
-  const handleNotification = (message, type) => {
-    setNotification({ message, type })
-    setTimeout(() => {
-      setNotification(null)
-    }, 4000)
-  }
-
-  const handleError = (error) => {
-    if (error?.response?.data?.error) {
-      handleNotification(error.response.data.error, 'error')
-    } else {
-      handleNotification('unknown error', 'error')
-    }
+  if (isError) {
+    return <div>anecdote service not available due to problems in server</div>;
   }
 
   return (
     <div>
-      {!user ? (
-        <>
-          <h2>Log in to application</h2>
-          <Notification notification={notification} />
-          <LoginForm loginUser={loginUser} />
-        </>
-      ) : (
-        <>
-          <h2>blogs</h2>
-          <Notification notification={notification} />
-          <p>
-            {user.name} logged in
-            <button onClick={logOutUser}>Logout</button>
-          </p>
-          <Togglable buttonLabel="new blog" ref={blogFormRef}>
-            <BlogForm addBlog={addBlog} />
-          </Togglable>
-          <br />
-          <BlogList blogs={blogs} updateLikes={updateLikes} deleteBlog={deleteBlog} user={user}/>
-        </>
-      )}
-    </div>
-  )
-}
+      <h3>Anecdote app</h3>
 
-export default App
+      <Notifications />
+      <AnecdoteForm />
+
+      {data.map((anecdote) => (
+        <div key={anecdote.id}>
+          <div>{anecdote.content}</div>
+          <div>
+            has {anecdote.votes}
+            <button onClick={() => handleVote(anecdote)}>vote</button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+export default App;
