@@ -10,6 +10,7 @@ export default [
       sourceType: "commonjs",
       globals: {
         ...globals.node,
+        ...globals.jest,
       },
       ecmaVersion: "latest",
     },
@@ -44,7 +45,7 @@ export default [
       'no-console': 'off',
     },
   },
-  { 
-    ignores: ["frontend/**"],
+  {
+    ignores: ['dist/**'],
   },
 ]
